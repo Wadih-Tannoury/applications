@@ -125,6 +125,12 @@ TROUBLESHOOTING_COLUMNS = [
 # action is what somebody still has to go and do, and those are not the same
 # question. A shipment can be fixed and still need its documents printed.
 ACTION_PRINT = "To print shipping documents"
+# The same shipment one step on: GXO packed it and called for its documents
+# after the fix, so nothing is left to print and the hand-over to the carrier
+# is all that is outstanding. Its own cluster, because it is a different ask
+# of the warehouse and it used to land in "still checking on TLG side", which
+# is the one place it does not belong.
+ACTION_PRINTED = "Shipping documents printed, ready to ship"
 ACTION_CANCEL = "To cancel the shipment"
 
 # A shipment blocked behind another one that is holding its stock. Nothing can
@@ -461,26 +467,28 @@ def tab_dashboard(config, username: str) -> None:
 
     fixed = populated(frame, "ko_fix_date") | truthy(frame, "ko_fixed")
 
-    # The three groups the work actually divides into, read off the action
+    # The four groups the work actually divides into, read off the action
     # column. Everything with no action is still ours to look at: the workflow
     # has not found anything for GXO to do, so it is sitting with TLG.
     action = (frame["action_needed_from_gxo"].astype(str).str.strip()
               if "action_needed_from_gxo" in frame.columns
               else pd.Series("", index=frame.index))
     to_print = action.eq(ACTION_PRINT)
+    to_ship = action.eq(ACTION_PRINTED)
     to_cancel = action.eq(ACTION_CANCEL)
-    with_tlg = ~(to_print | to_cancel)
+    with_tlg = ~(to_print | to_ship | to_cancel)
 
-    # Four numbers, and the last three add up to the first. ko_fixed had a
+    # Five numbers, and the last four add up to the first. ko_fixed had a
     # metric of its own here and lost it: it is this workflow's verdict on the
-    # documents call, not a pile of work, and next to three counts of things
-    # somebody has to go and do it only invited the question of why the four
-    # did not reconcile.
-    cells = st.columns(4)
+    # documents call, not a pile of work, and next to counts of things
+    # somebody has to go and do it only invited the question of why they did
+    # not reconcile.
+    cells = st.columns(5)
     cells[0].metric("Shipments", len(frame))
     cells[1].metric(ACTION_PRINT, int(to_print.sum()))
-    cells[2].metric("Cancellation requested", int(to_cancel.sum()))
-    cells[3].metric("Still checking on TLG side", int(with_tlg.sum()))
+    cells[2].metric("Printed, ready to ship", int(to_ship.sum()))
+    cells[3].metric("Cancellation requested", int(to_cancel.sum()))
+    cells[4].metric("Still checking on TLG side", int(with_tlg.sum()))
 
     with st.expander("Filters", expanded=False):
         shown = column_filters(frame, wanted_columns(frame, view))
