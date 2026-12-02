@@ -16,6 +16,10 @@ table is read afresh every time Streamlit runs the script — on sign-in, on
 refresh, and whenever a filter here changes — so what is on screen is what
 BigQuery holds at that moment rather than something cached from earlier.
 
+A row whose shipment the warehouse shipped reads Shipped and is counted on
+its own: the goods have left, so the cancellation can no longer be confirmed,
+resent or made in Kibo, and the reconciler has stopped looking at the row.
+
 The ledger fills in three stages, and the Stage column says which one a
 shipment has reached:
 
@@ -42,7 +46,8 @@ from shared.ledger import (
 
 LABEL = "Warehouse Cancellation Dashboard"
 
-STAGES = ["Not sent", "Awaiting the warehouse", "To cancel in Kibo", "Done"]
+STAGES = ["Not sent", "Awaiting the warehouse", "To cancel in Kibo", "Done",
+          "Shipped"]
 
 WINDOWS = {
     "Last 7 days": 7,
@@ -144,11 +149,15 @@ def render(key_prefix: str = "ledger") -> None:
         rows = [row for row in rows if stage_of(row) in stage_filter]
 
     counts = summarise(rows)
-    first, second, third, fourth = st.columns(4)
+    first, second, third, fourth, fifth = st.columns(5)
     first.metric("Shipments", counts["rows"])
     second.metric("Awaiting the warehouse", counts["awaiting"])
     third.metric("To cancel in Kibo", counts["to_cancel_in_kibo"])
     fourth.metric("Done", counts["cancelled_in_kibo"])
+    # Its own number rather than part of the two above: a shipped row is not
+    # outstanding work, and it is worth seeing how many cancellations the
+    # warehouse overtook.
+    fifth.metric("Shipped", counts["shipped"])
 
     late = sum(1 for row in rows if overdue(row))
     if late:

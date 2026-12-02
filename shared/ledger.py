@@ -61,6 +61,9 @@ COLUMNS: List[Tuple[str, str]] = [
     ("number_of_cancellations_sent_to_warehouse", "Sends"),
     ("cancelled_on_kibo", "Cancelled in Kibo"),
     ("cancelled_on_kibo_date", "Cancelled in Kibo at"),
+    # The warehouse shipped it. The end of the row whatever it was waiting
+    # for: the reconciler marks it and never looks at it again.
+    ("is_shipped", "Shipped"),
     ("row_insertion_date", "Row created"),
     ("row_last_modified_date", "Row updated"),
 ]
@@ -69,6 +72,7 @@ BOOL_COLUMNS = {
     "cancellation_sent_to_warehouse",
     "cancellation_confirmed_by_warehouse",
     "cancelled_on_kibo",
+    "is_shipped",
 }
 
 TIMESTAMP_COLUMNS = {
@@ -240,13 +244,27 @@ def summarise(rows: List[Dict[str, Any]]) -> Dict[str, int]:
     sent = sum(1 for row in rows if row.get("cancellation_sent_to_warehouse"))
     confirmed = sum(1 for row in rows if row.get("cancellation_confirmed_by_warehouse"))
     in_kibo = sum(1 for row in rows if row.get("cancelled_on_kibo"))
+    shipped = sum(1 for row in rows if row.get("is_shipped"))
+    # The shipped rows come out of the two "still to do" counts. They are not
+    # work: nobody is going to confirm or cancel a shipment that has left, and
+    # counting them as outstanding is what makes a backlog look worse than it
+    # is. The raw totals stay as they are, for anything that wants them.
+    awaiting = sum(1 for row in rows
+                   if row.get("cancellation_sent_to_warehouse")
+                   and not row.get("cancellation_confirmed_by_warehouse")
+                   and not row.get("is_shipped"))
+    to_cancel = sum(1 for row in rows
+                    if row.get("cancellation_confirmed_by_warehouse")
+                    and not row.get("cancelled_on_kibo")
+                    and not row.get("is_shipped"))
     return {
         "rows": len(rows),
         "sent": sent,
         "confirmed": confirmed,
-        "awaiting": sent - confirmed,
+        "awaiting": awaiting,
         "cancelled_in_kibo": in_kibo,
-        "to_cancel_in_kibo": confirmed - in_kibo,
+        "to_cancel_in_kibo": to_cancel,
+        "shipped": shipped,
     }
 
 
@@ -257,6 +275,11 @@ def stage_of(row: Dict[str, Any]) -> str:
     Read in the order the stages actually happen, so a row only ever reports the
     furthest point it has reached.
     """
+    # First, because it overrules the rest. A shipment that has left cannot
+    # be confirmed, resent or cancelled, so a row sitting at "awaiting the
+    # warehouse" with a SHIPPED event is not waiting for anything.
+    if row.get("is_shipped"):
+        return "Shipped"
     if row.get("cancelled_on_kibo"):
         return "Done"
     if row.get("cancellation_confirmed_by_warehouse"):
@@ -273,6 +296,11 @@ def overdue(row: Dict[str, Any], hours: float = 24.0) -> bool:
     The same window the reconciliation workflow uses, so what the page marks is
     what that workflow will pick up on its next run.
     """
+    if row.get("is_shipped"):
+        # Nothing is overdue once the goods have gone, and the reconciler has
+        # stopped resending, so a ⚠ here would promise a retry that is never
+        # going to come.
+        return False
     if row.get("cancellation_confirmed_by_warehouse"):
         return False
     if not row.get("cancellation_sent_to_warehouse"):
