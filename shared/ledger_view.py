@@ -99,8 +99,8 @@ def render(key_prefix: str = "ledger") -> None:
     Draw the dashboard.
 
     `key_prefix` keeps the widget keys apart from anything else on the page, so
-    this can sit beside the upload and single-cancellation tabs — and on the
-    staging page as well — without two widgets claiming the same key.
+    this can sit beside the upload and single-cancellation tabs without two
+    widgets claiming the same key.
     """
     st.markdown("#### The cancellation ledger")
     st.caption(f"{FQN} · read-only · re-read on every refresh")
