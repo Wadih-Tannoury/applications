@@ -22,7 +22,6 @@ GitHub Actions workflows over there do the actual work.
 |---|---|---|
 | **Warehouse cancellations** | A whole shipment to stop at the GXO warehouse, and nothing else. The event has no item granularity, so this page deals in shipments only | `warehouse/input/` |
 | **Cancellation ledger** | Nothing. It is the read-only window onto what the warehouse cancellations have done | reads BigQuery |
-| **Warehouse cancellations (staging)** | The same as the Warehouse page. A working copy, open to its owner only, where a change to the flow is tried first | `warehouse/input/` |
 
 The Warehouse page asks for one thing, the `shipmentOrderNumber`, on both of
 its entry tabs. Every row is queued with `cancelInKibo=no`, so the shipment is
@@ -97,10 +96,10 @@ adding an `[auth.<new_app>]` section — the administrator needs no change.
 ```
 streamlit_app.py                     the front door: sign-in, access, navigation
 pages/2_Warehouse_cancellations.py   one file per tool, the order is the sidebar order
-pages/3_Cancellation_ledger.py
-pages/4_Warehouse_cancellations_staging.py   a copy of page 2, on purpose: see Staging below
+pages/5_KO_monitoring.py
 shared/console.py                    sign-in and access, GitHub client, CSV plumbing, Logs and Folders tabs
-shared/ledger.py                     the BigQuery read behind the Cancellation ledger page
+shared/ledger.py                     the BigQuery read behind the Cancellation ledger tab
+shared/ledger_view.py                the Cancellation ledger tab itself
 tools/make_password_hash.py          generates the login hashes
 .streamlit/secrets.toml.example      what the deployment needs
 requirements.txt
@@ -126,8 +125,6 @@ entry form and its queue folders. Everything else comes from `shared/console.py`
      are only needed if you move a queue.
    - `[auth]`: the administrator; `[auth.warehouse]`, `[auth.ko_monitoring]` and
      `[auth.ledger]`: the per-app users. See *Who can open what* above.
-   - `[staging] users`: who may open the staging pages. Defaults to `Wadih`
-     when the section is absent. See *Staging* below.
    - `[bigquery]`: the service-account JSON for the Cancellation ledger page,
      pasted field by field. It needs `roles/bigquery.dataViewer` on
      `tlg-business-intelligence-prd.til` and `roles/bigquery.jobUser` on the
@@ -144,44 +141,6 @@ pip install -r requirements.txt
 cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then edit it
 streamlit run streamlit_app.py
 ```
-
-## Staging
-
-`pages/4_Warehouse_cancellations_staging.py` is a **standalone copy** of the
-warehouse page, not a variant of it. Nothing imports it and it imports nothing
-from page 2, so it can be rewritten, broken and rewritten again without any of
-that reaching the people using the live page. That duplication is the point: a
-staging page that shared code with the live one could not be changed freely,
-which is the only thing it is for.
-
-**Who sees it.** The `[staging] users` list in the secrets, and nobody else.
-Being an administrator is deliberately not enough — `"*"` does not reach a
-staging page, or every administrator would be walked into a half-finished one.
-An administrator who is not on the list does not see it in the sidebar and is
-refused if they reach it by its URL. There is no `[auth.<app>]` section for it
-and granting its key does nothing.
-
-**Where it writes.** With no `[warehouse_staging]` section in the secrets it
-follows the live page exactly: same repository, same branch, same
-`warehouse/input/`. A submission there is a **real cancellation**, picked up by
-the production workflow and really stopped at GXO — which is what makes it a
-test of the flow rather than a rehearsal of it. The page carries a banner naming
-the queue it is about to write to. To isolate it instead, add a
-`[warehouse_staging]` section with its own `branch` or folders; note that a
-folder the warehouse workflow does not watch means nothing ever processes what
-lands there.
-
-**Promoting a change.** Once it has proved itself, the staging file becomes the
-live one:
-
-```bash
-cp pages/4_Warehouse_cancellations_staging.py pages/2_Warehouse_cancellations.py
-```
-
-then put back the four lines that differ — the docstring, `APP_KEY`, `STAGING`
-and the `start_page` call — each marked `STAGING:` in the file. Keep the staging
-copy where it is; it is the starting point for the next change, not a branch to
-delete.
 
 ## Adding a tool
 

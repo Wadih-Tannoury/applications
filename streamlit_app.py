@@ -21,7 +21,7 @@ from typing import Any, Dict, Set
 import streamlit as st
 
 from shared.console import (
-    accessible, is_admin, is_staging_user, login_gate, page_style,
+    accessible, is_admin, login_gate, page_style,
 )
 
 TOOLS = [
@@ -43,25 +43,11 @@ TOOLS = [
                  "KO is fixed, when GXO last tried, and why it failed. Queues into "
                  "`ko_monitoring/input/`; reads til.ko_operational_table.",
     },
-    {
-        "key": "warehouse_staging",
-        "page": "pages/4_Warehouse_cancellations_staging.py",
-        "label": "Warehouse cancellations (staging)",
-        "icon": "🧪",
-        "blurb": "Where a change to the warehouse flow is tried before the live page "
-                 "carries it. Writes to the live queue.",
-        # A staging page is reached by being on the staging list, never by being
-        # an administrator: see shared/console.py. `accessible` is not consulted
-        # for it at all, here or on the page itself.
-        "staging": True,
-    },
 ]
 
 
 def visible(tool: Dict[str, Any], allowed: Set[str]) -> bool:
     """Should this tool appear for the person signed in?"""
-    if tool.get("staging"):
-        return is_staging_user()
     return tool["key"] in allowed
 
 
