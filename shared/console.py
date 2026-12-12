@@ -41,9 +41,10 @@ BRAND_TENANTS = {
 }
 
 
-# The canceledReason.reasonCode values Kibo records on a cancellation. Both
-# consoles offer the same list: the Kibo page for its own cancellations, the
-# Warehouse page for the Kibo step that can follow a warehouse cancellation.
+# The canceledReason.reasonCode values Kibo records on a cancellation. The
+# Warehouse page offers this list for the Kibo step that can follow a warehouse
+# cancellation. (The Kibo page used it for its own cancellations; that page and
+# its worker have been retired.)
 REASON_CODES = [
     "CustomerChangedTheirMind",
     "No Inventory",
@@ -80,9 +81,9 @@ def settings(app_key: str, defaults: Dict[str, str]) -> Settings:
     """
     The `[github]` section holds the token, the repository and the branch, which
     every page shares. Each page then has its own folders, taken from a section
-    named after it (`[kibo]`, `[warehouse]`) and falling back to `[github]` and
-    then to the defaults the page passes in. That is what keeps the two tools
-    from reading and writing each other's queues.
+    named after it (`[warehouse]`, `[ko_monitoring]`) and falling back to
+    `[github]` and then to the defaults the page passes in. That is what keeps
+    the tools from reading and writing each other's queues.
     """
     section = dict(st.secrets.get("github", {}))
     missing = [key for key in ("token", "repo") if not section.get(key)]

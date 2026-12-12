@@ -26,14 +26,6 @@ from shared.console import (
 
 TOOLS = [
     {
-        "key": "kibo",
-        "page": "pages/1_Kibo_cancellations.py",
-        "label": "Kibo cancellations",
-        "icon": "🧾",
-        "blurb": "Cancel an item, a shipment or a whole order in Kibo. "
-                 "Queues into `input/`; the Cancellations workflow applies it.",
-    },
-    {
         "key": "warehouse",
         "page": "pages/2_Warehouse_cancellations.py",
         "label": "Warehouse cancellations",
