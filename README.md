@@ -9,10 +9,10 @@ GitHub Actions workflows over there do the actual work.
 ```
   browser                     this repo                operational_tools (private)
  ┌──────────────────┐        ┌────────────────┐       ┌──────────────────────────┐
- │ Operational      │        │ streamlit_app  │       │ input/            ─▶ Kibo│
- │ applications     │ ─────▶ │ pages/         │ ────▶ │ warehouse/input/  ─▶ GXO │
- │  · Kibo          │        │ shared/        │  API  │ logs/ · warehouse/logs/  │
- │  · Warehouse     │ ◀───── │                │ ◀──── │ archive/ · error/        │
+ │ Operational      │        │ streamlit_app  │       │ warehouse/input/  ─▶ GXO │
+ │ applications     │ ─────▶ │ pages/         │ ────▶ │ warehouse/logs/          │
+ │  · Warehouse     │        │ shared/        │  API  │ warehouse/archive/       │
+ │  · KO monitoring │ ◀───── │                │ ◀──── │ warehouse/error/         │
  └──────────────────┘        └────────────────┘       └──────────────────────────┘
 ```
 
@@ -20,8 +20,7 @@ GitHub Actions workflows over there do the actual work.
 
 | Page | What it queues | Where |
 |---|---|---|
-| **Kibo cancellations** | An item, a shipment or a whole order to cancel in Kibo | `input/` |
-| **Warehouse cancellations** | A whole shipment to stop at the GXO warehouse, and nothing else. The event has no item granularity, so this page deals in shipments only — a single item, or anything in Kibo, is the Kibo page's job | `warehouse/input/` |
+| **Warehouse cancellations** | A whole shipment to stop at the GXO warehouse, and nothing else. The event has no item granularity, so this page deals in shipments only | `warehouse/input/` |
 | **Cancellation ledger** | Nothing. It is the read-only window onto what the warehouse cancellations have done | reads BigQuery |
 | **Warehouse cancellations (staging)** | The same as the Warehouse page. A working copy, open to its owner only, where a change to the flow is tried first | `warehouse/input/` |
 
@@ -74,18 +73,14 @@ Two kinds of login, both in the `[auth]` secrets:
 | Kind | Where it goes in the secrets | Reaches |
 |---|---|---|
 | **Administrator** — `Wadih` | directly under `[auth]` | every page, present and future |
-| **Per-app user** — `backoffice` | under `[auth.kibo]`, `[auth.warehouse]`, … | that one page |
+| **Per-app user** — `backoffice` | under `[auth.warehouse]`, `[auth.ko_monitoring]`, … | that one page |
 
 The same username exists once per app with a different password each, so
-`backoffice` + the Kibo password opens the Kibo page, and `backoffice` + the
-warehouse password opens the warehouse page. Neither sees the other.
+`backoffice` + the warehouse password opens the warehouse page and nothing else.
 
 ```toml
 [auth]
 Wadih = "pbkdf2_sha256$..."          # administrator
-
-[auth.kibo]
-backoffice = "pbkdf2_sha256$..."     # Kibo cancellations only
 
 [auth.warehouse]
 backoffice = "pbkdf2_sha256$..."     # Warehouse cancellations only
@@ -101,8 +96,7 @@ adding an `[auth.<new_app>]` section — the administrator needs no change.
 
 ```
 streamlit_app.py                     the front door: sign-in, access, navigation
-pages/1_Kibo_cancellations.py        one file per tool, the order is the sidebar order
-pages/2_Warehouse_cancellations.py
+pages/2_Warehouse_cancellations.py   one file per tool, the order is the sidebar order
 pages/3_Cancellation_ledger.py
 pages/4_Warehouse_cancellations_staging.py   a copy of page 2, on purpose: see Staging below
 shared/console.py                    sign-in and access, GitHub client, CSV plumbing, Logs and Folders tabs
@@ -127,10 +121,10 @@ entry form and its queue folders. Everything else comes from `shared/console.py`
    - `[github] token`: a fine-grained personal access token scoped to the
      **operational_tools** repository only, with `Contents: Read and write`.
    - `[github] repo`: `your-org/operational_tools`.
-   - `[kibo]` and `[warehouse]`: the queue folders of each tool. The defaults in
-     the code already match the repository layout, so these sections are only
-     needed if you move a queue.
-   - `[auth]`: the administrator; `[auth.kibo]`, `[auth.warehouse]` and
+   - `[warehouse]` and `[ko_monitoring]`: the queue folders of each tool. The
+     defaults in the code already match the repository layout, so these sections
+     are only needed if you move a queue.
+   - `[auth]`: the administrator; `[auth.warehouse]`, `[auth.ko_monitoring]` and
      `[auth.ledger]`: the per-app users. See *Who can open what* above.
    - `[staging] users`: who may open the staging pages. Defaults to `Wadih`
      when the section is absent. See *Staging* below.
